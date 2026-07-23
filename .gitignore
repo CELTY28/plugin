@@ -1,0 +1,9 @@
+.idea/
+.vscode/
+bin/
+obj/
+*.db
+*.user
+*.suo
+*.userosscache
+*.vs/

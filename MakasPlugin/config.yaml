@@ -1,0 +1,5 @@
+PointsPerMakas: 10
+CooldownSeconds: 30
+OvertakeDistanceMeters: 4.0
+DatabaseFileName: makas.db
+LeaderboardSize: 10

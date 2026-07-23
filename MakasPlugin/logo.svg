@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <rect rx="24" width="256" height="256" fill="#0b2b3a"/>
+  <g transform="translate(32,32)" fill="#fff">
+    <circle cx="40" cy="80" r="12" fill="#ff5c5c"/>
+    <rect x="80" y="54" width="90" height="40" rx="8" fill="#ffd166"/>
+    <text x="40" y="150" font-family="Segoe UI, Arial" font-size="18" fill="#b9e3ff">MAKAS</text>
+  </g>
+</svg>
