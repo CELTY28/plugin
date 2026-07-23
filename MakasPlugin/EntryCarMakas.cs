@@ -45,8 +45,8 @@ public class EntryCarMakas
             var client = me.Client;
             if (client != null)
             {
+                // Reset points and notify via HUD only (no chat)
                 _service.ResetPoints(client.Guid, client.Name);
-                client.SendChatMessage("[Makas] Kaza algılandı, puanınız sıfırlandı.");
             }
             Log.Information("Makas: Crash detected for {Player}, resetting points", me.Client?.Name);
             return;
@@ -79,7 +79,7 @@ public class EntryCarMakas
                 if (client != null)
                 {
                     _service.AddPoints(client.Guid, client.Name ?? client.SessionId.ToString(), _cfg.PointsPerMakas);
-                    // don't broadcast to chat; HUD message sent in AddPoints
+                    // no chat message; HUD update is sent by AddPoints
                     _lastMakasTime = nowMs;
                     Log.Information("Makas detected: {Player} overtook {Other}", client.Name, other.Client?.Name ?? (other.AiControlled ? "AI" : "Unknown"));
                 }
