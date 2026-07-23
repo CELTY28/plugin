@@ -1,4 +1,4 @@
-# Client installation instructions for makas_hud.lua
+# Client installation instructions for makas_hud.lua (updated)
 
 1. Requirements on client (players):
    - Assetto Corsa with Custom Shaders Patch (CSP) installed (Content Manager recommended).
@@ -6,14 +6,26 @@
 
 2. Installation (on each player's machine):
    - Copy `makas_hud.lua` to your CSP lua script folder, e.g.:
-     <AssettoCorsaInstallFolder>\extension\lua\
-   - Copy `makas_logo.png` to the CSP UI image folder (or accessible path mentioned in script):
+     <AssettoCorsaInstallFolder>\extension\lua\makas_hud.lua
+
+   - Copy your logo image file (PNG recommended, transparent background) to:
      <AssettoCorsaInstallFolder>\extension\lua\ui\makas_logo.png
+
+   - Optional: Create a config file to customize HUD (extension/lua/makas_hud_config.json)
+     Example JSON content:
+     {
+       "logoPath": "ui/makas_logo.png",
+       "logoSize": 64,
+       "cornerX": 20,
+       "cornerY": 20,
+       "scale": 1.0,
+       "showTop": true,
+       "popupDuration": 3.0
+     }
+
    - Restart Assetto Corsa / CSP.
 
-3. Test:
-   - Connect to the server. When you perform an overtake, server will send a `makas_update` message to your client and the HUD popup and counter should appear.
-
-Notes:
-- If players use Content Manager and different CSP installation paths, adjust the path accordingly.
-- If ac.drawImage cannot find the image, put the image in the standard CSP UI folder or full path.
+3. Notes:
+   - The HUD script avoids clickable elements (no links).
+   - Popup auto-disappears. If you want it shorter/longer, edit popupDuration in the config.
+   - If the logo doesn't appear, ensure the path in config matches the file location.

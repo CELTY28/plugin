@@ -1,13 +1,21 @@
-# Server-side changes for CSP messages and client HUD support
+# Server-side changes for CSP messages and client HUD support (updated)
 
-1) Enable client messages in server config (extra_cfg.yml or server config Extra section):
+1) Ensure client messages enabled in server config (extra_cfg.yml or server Extra section):
 
 Extra:
   EnableClientMessages: true
   EnableUdpClientMessages: false
 
-2) The plugin will now send LuaMessage JSON payloads to clients when makas is detected.
+2) What I changed in the plugin (summary):
+- AI cars are now considered for overtakes (so passing AI gives points).
+- Crash detection added: big instant speed drop resets player's points (configurable).
+- Plugin no longer broadcasts score changes to server chat; only the player's client receives HUD updates (CSPLuaMessage).
+- Client HUD script redesigned, animated border, persistent corner total, popup animations. Clients must install makas_hud.lua and logo.
+- Added config options (MakasConfiguration) for crash behavior and distances.
 
-3) Client-side makas_hud.lua will listen to these messages and display the HUD elements (logo, popup, total).
-
-4) Ensure players install the client-side files as described in client/INSTALL_CLIENT.md
+3) Deploy:
+- git pull
+- dotnet build -c Release
+- dotnet publish -c Release -r <your-rid> (optional)
+- Copy publish files to <AssettoServerBase>/plugins/MakasPlugin/
+- Ensure players install client files and CSP is up-to-date.

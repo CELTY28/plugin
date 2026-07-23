@@ -26,21 +26,45 @@ public class EntryCarMakas
 
     private void OnPositionUpdateReceived(EntryCar sender, in PositionUpdateIn update)
     {
-        // basit heuristic: diğer tüm araçlarla karşılaştır
         var me = sender;
         var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+        // crash detection: ani hız kaybı
+        float prevSpeed = _service.GetPrevSpeed(me.SessionId);
+        float curSpeed = update.Velocity.Length();
+        float speedDrop = prevSpeed - curSpeed;
+        bool crashDetected = false;
+        if (_cfg.CrashResetOnCollision && speedDrop > _cfg.CrashSpeedDropThresholdMetersPerSecond)
+        {
+            crashDetected = true;
+        }
+        _service.UpdatePrevSpeed(me.SessionId, curSpeed);
+
+        if (crashDetected)
+        {
+            var client = me.Client;
+            if (client != null)
+            {
+                _service.ResetPoints(client.Guid, client.Name);
+                client.SendChatMessage("[Makas] Kaza algılandı, puanınız sıfırlandı.");
+            }
+            Log.Information("Makas: Crash detected for {Player}, resetting points", me.Client?.Name);
+            return;
+        }
+
         foreach (var other in _service.GetConnectedCarsSnapshot())
         {
             if (other == me) continue;
-            // sadece bağlanmış ve güncel veriye sahip araçlar
-            if (other.Client == null || !other.Client.HasSentFirstUpdate) continue;
+
+            // include AI cars if configured
+            if (!other.IsConnected && !other.AiControlled) continue; // skip non-connected non-AI
 
             float prevMe = _service.GetPrevNormalized(me.SessionId) ?? me.Status.NormalizedPosition;
             float prevOther = _service.GetPrevNormalized(other.SessionId) ?? other.Status.NormalizedPosition;
             float curMe = me.Status.NormalizedPosition;
             float curOther = other.Status.NormalizedPosition;
 
-            // distance world
+            // world distance
             float distSq = Vector3.DistanceSquared(me.Status.Position, other.Status.Position);
             if (distSq > _cfg.OvertakeDistanceMeters * _cfg.OvertakeDistanceMeters) continue;
 
@@ -49,17 +73,15 @@ public class EntryCarMakas
             bool nowAhead = curMe > curOther;
             if (wasBehind && nowAhead)
             {
-                // cooldown kontrolü (aynı oyuncuya çok çabuk tekrar puanlama olmasın)
                 if (nowMs - _lastMakasTime < _cfg.CooldownSeconds * 1000) continue;
 
-                // puan verme
                 var client = me.Client;
                 if (client != null)
                 {
                     _service.AddPoints(client.Guid, client.Name ?? client.SessionId.ToString(), _cfg.PointsPerMakas);
-                    client.SendChatMessage($"[Makas] +{_cfg.PointsPerMakas} puan! (Toplam: {_service.GetPoints(client.Guid)})");
+                    // don't broadcast to chat; HUD message sent in AddPoints
                     _lastMakasTime = nowMs;
-                    Log.Information("Makas detected: {Player} overtook {Other}", client.Name, other.Client?.Name);
+                    Log.Information("Makas detected: {Player} overtook {Other}", client.Name, other.Client?.Name ?? (other.AiControlled ? "AI" : "Unknown"));
                 }
             }
         }

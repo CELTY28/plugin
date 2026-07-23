@@ -41,6 +41,14 @@ public class ScoreRepository
         }
     }
 
+    public void ResetPoints(ulong guid)
+    {
+        using var conn = new SqliteConnection(_connString);
+        conn.Open();
+        conn.Execute("INSERT OR REPLACE INTO makas_scores(guid, name, points) VALUES(@Guid, @Name, 0)",
+            new { Guid = (long)guid, Name = "" });
+    }
+
     public int GetPoints(ulong guid)
     {
         using var conn = new SqliteConnection(_connString);

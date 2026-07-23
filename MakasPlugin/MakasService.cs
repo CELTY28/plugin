@@ -3,100 +3,136 @@ using System.Numerics;
 using AssettoServer.Server;
 using AssettoServer.Server.Configuration;
 using AssettoServer.Shared.Network.Packets.Incoming;
-using Microsoft.Data.Sqlite;
-using Dapper;
+using System.Text.Json;
 using Serilog;
 
-namespace MakasPlugin;
-
-public class MakasService
+namespace MakasPlugin
 {
-    private readonly EntryCarManager _entryCarManager;
-    private readonly ACServerConfiguration _serverConfiguration;
-    private readonly MakasConfiguration _configuration;
-    private readonly ScoreRepository _repo;
-    private readonly ConcurrentDictionary<byte, EntryCarMakas> _instances = new();
-
-    // geçici: her araç için önceki normalized position
-    private readonly ConcurrentDictionary<byte, float> _prevNormalized = new();
-
-    public MakasService(EntryCarManager entryCarManager,
-        ACServerConfiguration serverConfiguration,
-        MakasConfiguration configuration)
+    public class MakasService
     {
-        _entryCarManager = entryCarManager;
-        _serverConfiguration = serverConfiguration;
-        _configuration = configuration;
-        
-        // DB dosyası: <BaseFolder>/plugins/MakasPlugin/makas.db
-        string pluginDir = Path.Combine(_serverConfiguration.BaseFolder, "plugins", "MakasPlugin");
-        Directory.CreateDirectory(pluginDir);
-        string dbPath = Path.Combine(pluginDir, configuration.DatabaseFileName);
-        _repo = new ScoreRepository(dbPath);
-        _repo.Initialize();
+        private readonly EntryCarManager _entryCarManager;
+        private readonly ACServerConfiguration _serverConfiguration;
+        private readonly MakasConfiguration _configuration;
+        private readonly ScoreRepository _repo;
+        private readonly ConcurrentDictionary<byte, EntryCarMakas> _instances = new();
 
-        // mevcut bağlı araçlar için örnek oluştur
-        foreach (var kv in _entryCarManager.ConnectedCars)
+        // geçici: her araç için önceki normalized position ve önceki hız
+        private readonly ConcurrentDictionary<byte, float> _prevNormalized = new();
+        private readonly ConcurrentDictionary<byte, float> _prevSpeed = new();
+
+        public MakasService(EntryCarManager entryCarManager,
+            ACServerConfiguration serverConfiguration,
+            MakasConfiguration configuration)
         {
-            AddEntry(kv.Value);
+            _entryCarManager = entryCarManager;
+            _serverConfiguration = serverConfiguration;
+            _configuration = configuration;
+
+            // DB dosyası: <BaseFolder>/plugins/MakasPlugin/makas.db
+            string pluginDir = Path.Combine(_serverConfiguration.BaseFolder, "plugins", "MakasPlugin");
+            Directory.CreateDirectory(pluginDir);
+            string dbPath = Path.Combine(pluginDir, configuration.DatabaseFileName);
+            _repo = new ScoreRepository(dbPath);
+            _repo.Initialize();
+
+            // mevcut bağlı araçlar için örnek oluştur
+            foreach (var kv in _entryCarManager.ConnectedCars)
+            {
+                AddEntry(kv.Value);
+            }
+
+            _entryCarManager.ClientConnected += (_, clientArgs) =>
+            {
+                AddEntry(clientArgs);
+            };
+            _entryCarManager.ClientDisconnected += (_, clientArgs) =>
+            {
+                RemoveEntry(clientArgs);
+            };
         }
 
-        _entryCarManager.ClientConnected += (_, clientArgs) =>
+        private void AddEntry(ACTcpClient client)
         {
-            AddEntry(clientArgs);
-        };
-        _entryCarManager.ClientDisconnected += (_, clientArgs) =>
+            var car = client.EntryCar;
+            if (car == null) return;
+            var wrapper = new EntryCarMakas(car, this, _configuration);
+            _instances[car.SessionId] = wrapper;
+            _prevNormalized[car.SessionId] = car.Status.NormalizedPosition;
+            _prevSpeed[car.SessionId] = car.Status.Velocity.Length();
+        }
+
+        private void RemoveEntry(ACTcpClient client)
         {
-            RemoveEntry(clientArgs);
-        };
-    }
+            var car = client.EntryCar;
+            if (car == null) return;
+            _instances.TryRemove(car.SessionId, out var _);
+            _prevNormalized.TryRemove(car.SessionId, out var _);
+            _prevSpeed.TryRemove(car.SessionId, out var _);
+        }
 
-    private void AddEntry(ACTcpClient client)
-    {
-        var car = client.EntryCar;
-        if (car == null) return;
-        var wrapper = new EntryCarMakas(car, this, _configuration);
-        _instances[car.SessionId] = wrapper;
-        _prevNormalized[car.SessionId] = car.Status.NormalizedPosition;
-    }
+        internal IEnumerable<(ulong guid, string name, int points)> GetTop(int count)
+        {
+            return _repo.GetTop(count);
+        }
 
-    private void RemoveEntry(ACTcpClient client)
-    {
-        var car = client.EntryCar;
-        if (car == null) return;
-        _instances.TryRemove(car.SessionId, out var _);
-        _prevNormalized.TryRemove(car.SessionId, out var _);
-    }
+        internal int GetPoints(ulong guid)
+        {
+            return _repo.GetPoints(guid);
+        }
 
-    internal IEnumerable<(ulong guid, string name, int points)> GetTop(int count)
-    {
-        return _repo.GetTop(count);
-    }
+        internal void AddPoints(ulong guid, string name, int points)
+        {
+            _repo.AddPoints(guid, name, points);
+            var total = _repo.GetPoints(guid);
+            Log.Information("Makas: {Name} ({Guid}) +{Points} -> total {Total}", name, guid, points, total);
 
-    internal int GetPoints(ulong guid)
-    {
-        return _repo.GetPoints(guid);
-    }
+            // mesaj gönder (sadece HUD için, chat kapalı)
+            var client = _entryCarManager.ConnectedCars.Values.FirstOrDefault(c => c.Client != null && c.Client.Guid == guid)?.Client;
+            if (client != null)
+            {
+                var payload = JsonSerializer.Serialize(new { type = "makas_update", points = points, total = total });
+                var msg = new CSPLuaMessage { SessionId = client.SessionId, Payload = payload };
+                client.SendPacket(msg);
+            }
+        }
 
-    internal void AddPoints(ulong guid, string name, int points)
-    {
-        _repo.AddPoints(guid, name, points);
-        Log.Information("Makas: {Name} ({Guid}) +{Points} -> total {Total}", name, guid, points, _repo.GetPoints(guid));
-    }
+        internal void ResetPoints(ulong guid, string? name = null)
+        {
+            _repo.ResetPoints(guid);
+            var client = _entryCarManager.ConnectedCars.Values.FirstOrDefault(c => c.Client != null && c.Client.Guid == guid)?.Client;
+            if (client != null)
+            {
+                var payload = JsonSerializer.Serialize(new { type = "makas_reset", total = 0 });
+                var msg = new CSPLuaMessage { SessionId = client.SessionId, Payload = payload };
+                client.SendPacket(msg);
+            }
+        }
 
-    internal float? GetPrevNormalized(byte sessionId)
-    {
-        if (_prevNormalized.TryGetValue(sessionId, out var v)) return v;
-        return null;
-    }
+        internal float? GetPrevNormalized(byte sessionId)
+        {
+            if (_prevNormalized.TryGetValue(sessionId, out var v)) return v;
+            return null;
+        }
 
-    internal void UpdatePrevNormalized(byte sessionId, float value)
-    {
-        _prevNormalized[sessionId] = value;
-    }
+        internal void UpdatePrevNormalized(byte sessionId, float value)
+        {
+            _prevNormalized[sessionId] = value;
+        }
 
-    public IEnumerable<EntryCar> GetConnectedCarsSnapshot()
-    {
-        return _entryCarManager.ConnectedCars.Values.ToArray();
+        internal float GetPrevSpeed(byte sessionId)
+        {
+            if (_prevSpeed.TryGetValue(sessionId, out var v)) return v;
+            return 0f;
+        }
+
+        internal void UpdatePrevSpeed(byte sessionId, float value)
+        {
+            _prevSpeed[sessionId] = value;
+        }
+
+        public IEnumerable<EntryCar> GetConnectedCarsSnapshot()
+        {
+            return _entryCarManager.ConnectedCars.Values.ToArray();
+        }
     }
 }
