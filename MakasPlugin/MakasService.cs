@@ -49,6 +49,9 @@ namespace MakasPlugin
             {
                 RemoveEntry(clientArgs);
             };
+
+            Log.Information("MakasService initialized. Enabled={Enabled}, ClientHudEnabled={ClientHudEnabled}, RespectServerClientMessagesSetting={RespectServerClientMessagesSetting}",
+                _configuration.Enabled, _configuration.ClientHudEnabled, _configuration.RespectServerClientMessagesSetting);
         }
 
         private void AddEntry(ACTcpClient client)
@@ -86,13 +89,24 @@ namespace MakasPlugin
             var total = _repo.GetPoints(guid);
             Log.Information("Makas: {Name} ({Guid}) +{Points} -> total {Total}", name, guid, points, total);
 
-            // mesaj gönder (sadece HUD için, chat kapalı)
-            var client = _entryCarManager.ConnectedCars.Values.FirstOrDefault(c => c.Client != null && c.Client.Guid == guid)?.Client;
-            if (client != null)
+            // mesaj gönder (sadece HUD için) - önce plugin config, sonra sunucu Extra kontrolü
+            if (_configuration.ClientHudEnabled)
             {
-                var payload = JsonSerializer.Serialize(new { type = "makas_update", points = points, total = total });
-                var msg = new CSPLuaMessage { SessionId = client.SessionId, Payload = payload };
-                client.SendPacket(msg);
+                // Eğer Sunucu Extra'da ClientMessages kapalıysa ve RespectServerClientMessagesSetting true ise gönderilmiyor
+                bool serverAllows = _serverConfiguration.Extra?.EnableClientMessages ?? false;
+                if (!_configuration.RespectServerClientMessagesSetting || serverAllows)
+                {
+                    var client = _entryCarManager.ConnectedCars.Values.FirstOrDefault(c => c.Client != null && c.Client.Guid == guid)?.Client;
+                    if (client != null)
+                    {
+                        var payload = JsonSerializer.Serialize(new { type = "makas_update", points = points, total = total, timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
+                        client.SendPacket(new CSPLuaMessage { SessionId = client.SessionId, Payload = payload });
+                    }
+                }
+                else
+                {
+                    Log.Information("Client HUD suppressed because server Extra.EnableClientMessages is false and RespectServerClientMessagesSetting is true.");
+                }
             }
         }
 
@@ -100,11 +114,10 @@ namespace MakasPlugin
         {
             _repo.ResetPoints(guid);
             var client = _entryCarManager.ConnectedCars.Values.FirstOrDefault(c => c.Client != null && c.Client.Guid == guid)?.Client;
-            if (client != null)
+            if (client != null && _configuration.ClientHudEnabled && (!_configuration.RespectServerClientMessagesSetting || (_serverConfiguration.Extra?.EnableClientMessages ?? false)))
             {
                 var payload = JsonSerializer.Serialize(new { type = "makas_reset", total = 0 });
-                var msg = new CSPLuaMessage { SessionId = client.SessionId, Payload = payload };
-                client.SendPacket(msg);
+                client.SendPacket(new CSPLuaMessage { SessionId = client.SessionId, Payload = payload });
             }
         }
 

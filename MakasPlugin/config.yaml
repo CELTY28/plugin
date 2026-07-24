@@ -4,7 +4,10 @@ OvertakeDistanceMeters: 4.0
 DatabaseFileName: makas.db
 LeaderboardSize: 10
 # New settings
+Enabled: true
+ClientHudEnabled: true
 CountAi: true
 CrashResetOnCollision: true
 CrashSpeedDropThresholdMetersPerSecond: 20
 HideBroadcastChat: true
+RespectServerClientMessagesSetting: true

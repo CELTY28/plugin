@@ -1,20 +1,12 @@
-# MakasPlugin — AssettoServer plugin (ilk sürüm)
+## MakasPlugin README updates
 
-Kurulum:
-1. Bu klasörü AssettoServer projesi ile yan yana tutuyorsanız (AssettoServer repo kökünde) Solution'a ekleyin ve derleyin.
-   - Alternatif: kendi başına derleyip publish edin.
-2. Derleme:
-   - dotnet build -c Release
-   - ya da publish: dotnet publish -c Release -r win-x64 (veya linux-x64) /p:PublishSingleFile=false
-3. Publish/Çıktıyı plugin klasörüne yerleştirme:
-   - Out yoluna göre: <AssettoServerBase>/plugins/MakasPlugin/ içine tüm DLL ve bağımlılıkları kopyalayın.
-   - Veya AssettoServer repo içinden Debug çıktı yolu: AssettoServer/bin/Debug/net9.0/plugins/MakasPlugin/
-4. config.yaml dosyasını aynı plugin klasörüne koyun (yukarıdaki örneği kullanın).
-5. Sunucuyu yeniden başlatın.
-6. Test:
-   - Oyun içinden /makasskor ve /makasleaderboard komutlarını deneyin.
-   - HTTP endpoint: GET http://<server>:<httpport>/makas/leaderboard
+Aşağıdaki değişiklikler yapıldı:
+- Plugin artık `MakasConfiguration.Enabled` ile tamamen devre dışı bırakılabilir.
+- İstemci HUD mesajları (`ClientHudEnabled`) plugin konfigüründen kapatılabilir; ayrıca sunucu genel ayarı `Extra.EnableClientMessages` false ise (ve `RespectServerClientMessagesSetting` true ise) istemcilere HUD mesajı gönderilmeyecektir.
 
-Notlar:
-- Bu ilk sürüm basit bir heuristic kullanır. Hatalar veya yanlış pozitifler gözlemlerseniz parametreleri (mesafe, cooldown) ayarlayabilirsiniz.
-- Geliştirme: daha kesin tespit için spline bazlı pozisyon, yön ve lane-analizi eklenebilir.
+Yapmanız gerekenler (kısa):
+1. Sunucunuza dosyaları deploy edin (plugins/MakasPlugin/ dizini).
+2. config.yaml içindeki `Enabled` ve `ClientHudEnabled` ayarlarını kontrol edin.
+3. Sunucu config'inizde `Extra.EnableClientMessages: true` olmalıdır ki istemci HUD mesajları gönderilebilsin.
+
+Bu değişiklikler sayesinde server admin'leri hem plugin'i devre dışı bırakabilecek hem de istemci HUD davranışını sunucu seviyesinde kontrol edebilecek.
